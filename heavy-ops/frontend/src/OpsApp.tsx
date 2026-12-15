@@ -635,22 +635,27 @@ export default function OpsApp() {
       return;
     }
 
+    // Les paramètres ne changent pas pendant la session : chargés une seule fois
+    fetchJson<SettingsPayload>('/api/settings').then(setSettings);
+
     function loadAll() {
+      // Pas d'actualisation si l'onglet n'est pas affiché
+      if (document.visibilityState === 'hidden') {
+        return;
+      }
       Promise.all([
         fetchJson<DashboardPayload>('/api/dashboard'),
         fetchJson<RecordRow[]>('/api/records'),
-        fetchJson<SettingsPayload>('/api/settings'),
         fetchJson<AnalyticsPayload>('/api/analytics')
-      ]).then(([dashboardPayload, recordPayload, settingsPayload, analyticsPayload]) => {
+      ]).then(([dashboardPayload, recordPayload, analyticsPayload]) => {
         setDashboard(dashboardPayload);
         setRecords(recordPayload);
-        setSettings(settingsPayload);
         setAnalytics(analyticsPayload);
       });
     }
 
     loadAll();
-    const timer = window.setInterval(loadAll, 5000);
+    const timer = window.setInterval(loadAll, 30000);
     return () => window.clearInterval(timer);
   }, [sessionToken]);
 
