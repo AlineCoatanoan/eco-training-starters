@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ function readJson(relativePath: string) {
 
 const app = express();
 app.use(cors());
+app.use(compression());
 app.use(express.json());
 app.use((req, _res, next) => {
   console.log('[ops-api] ' + req.method + ' ' + req.url);
