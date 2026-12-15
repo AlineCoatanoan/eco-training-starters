@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 
 type SummaryCard = { label: string; value: string };
 type DashboardPayload = {
@@ -629,35 +629,46 @@ export default function OpsApp() {
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
+  const location = useLocation();
+  const onAnalyticsPage = location.pathname === '/analytics';
+  const onSettingsPage = location.pathname === '/settings';
 
   useEffect(() => {
     if (!sessionToken) {
       return;
     }
 
-    // Les paramètres ne changent pas pendant la session : chargés une seule fois
-    fetchJson<SettingsPayload>('/api/settings').then(setSettings);
-
     function loadAll() {
       // Pas d'actualisation si l'onglet n'est pas affiché
       if (document.visibilityState === 'hidden') {
         return;
       }
+      // dashboard et records servent à la barre latérale, affichée sur toutes les pages
       Promise.all([
         fetchJson<DashboardPayload>('/api/dashboard'),
-        fetchJson<RecordRow[]>('/api/records'),
-        fetchJson<AnalyticsPayload>('/api/analytics')
-      ]).then(([dashboardPayload, recordPayload, analyticsPayload]) => {
+        fetchJson<RecordRow[]>('/api/records')
+      ]).then(([dashboardPayload, recordPayload]) => {
         setDashboard(dashboardPayload);
         setRecords(recordPayload);
-        setAnalytics(analyticsPayload);
       });
+      // analytics ne sert qu'à la page Analyse
+      if (onAnalyticsPage) {
+        fetchJson<AnalyticsPayload>('/api/analytics').then(setAnalytics);
+      }
     }
 
     loadAll();
     const timer = window.setInterval(loadAll, 30000);
     return () => window.clearInterval(timer);
-  }, [sessionToken]);
+  }, [sessionToken, onAnalyticsPage]);
+
+  useEffect(() => {
+    // settings ne sert qu'à la page Réglages : chargé une fois, en arrivant dessus
+    if (!sessionToken || !onSettingsPage || settings) {
+      return;
+    }
+    fetchJson<SettingsPayload>('/api/settings').then(setSettings);
+  }, [sessionToken, onSettingsPage, settings]);
 
   const statusSummary = useMemo<StatusSnapshot[]>(() => {
     const counts = records.reduce<Record<string, number>>((accumulator, record) => {
@@ -716,7 +727,7 @@ export default function OpsApp() {
     return <LoginPage onAuthenticate={setSessionToken} />;
   }
 
-  if (!dashboard || !settings || !analytics) {
+  if (!dashboard) {
     return <main className="ops-loading-shell"><p>Chargement du cockpit...</p></main>;
   }
 
@@ -739,9 +750,18 @@ export default function OpsApp() {
           <Route path="/table" element={<TablePage records={records} />} />
           <Route
             path="/analytics"
-            element={<AnalyticsPage analytics={analytics} teamSummary={teamSummary} urgentRecords={urgentRecords} />}
+            element={
+              analytics ? (
+                <AnalyticsPage analytics={analytics} teamSummary={teamSummary} urgentRecords={urgentRecords} />
+              ) : (
+                <p>Chargement de l'analyse...</p>
+              )
+            }
           />
-          <Route path="/settings" element={<SettingsPage settings={settings} />} />
+          <Route
+            path="/settings"
+            element={settings ? <SettingsPage settings={settings} /> : <p>Chargement des reglages...</p>}
+          />
         </Routes>
       </main>
     </div>
